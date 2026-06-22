@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Road Safety Platform · Bangalore</title>
+
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body>
+
+  <div class="app-shell">
+
+    <!-- ════════════════════════════ SIDEBAR ════════════════════════════ -->
+    <aside class="sidebar">
+      <h3>Platform Controls</h3>
+      <div class="field">
+        <label for="ctrl-date">Assessment Date</label>
+        <input type="date" id="ctrl-date">
+      </div>
+      <div class="field">
+        <label for="ctrl-time">Time Slot</label>
+        <select id="ctrl-time"></select>
+      </div>
+
+      <hr>
+      <h3>Filters</h3>
+      <div class="field">
+        <label for="filter-road-type">Road Type</label>
+        <select id="filter-road-type"></select>
+      </div>
+      <div class="field">
+        <label for="filter-risk">AI Risk Category</label>
+        <select id="filter-risk"></select>
+      </div>
+      <div class="field">
+        <label for="filter-hotspot">Hotspot Category</label>
+        <select id="filter-hotspot"></select>
+      </div>
+      <div class="field">
+        <label for="filter-crash-severity">Crash Severity Filter</label>
+        <select id="filter-crash-severity">
+          <option>All</option>
+          <option>Fatal</option>
+          <option>Major</option>
+          <option>Minor</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Posted Speed (km/h)</label>
+        <div class="field-row">
+          <input type="number" id="filter-speed-min" placeholder="min">
+          <input type="number" id="filter-speed-max" placeholder="max">
+        </div>
+      </div>
+
+      <hr>
+      <h3>Map Options</h3>
+      <div class="field">
+        <label for="map-mode">Map View</label>
+        <select id="map-mode">
+          <option selected>Road Type</option>
+          <option>Risk Score</option>
+          <option>Hotspot Score</option>
+          <option>Speed Limit</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="map-tile">Base Map</label>
+        <select id="map-tile">
+          <option value="Dark">Dark</option>
+          <option value="Street">Street</option>
+          <option value="Satellite">Satellite</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="map-line-width">Line Width</label>
+        <input type="range" id="map-line-width" min="1" max="8" value="2" step="1">
+        <div class="range-value" id="map-line-width-val">2</div>
+      </div>
+      <!-- Render cap removed: all roads are always displayed (Detection 9 network) -->
+
+      <hr>
+      <h3>Active Model</h3>
+      <div class="model-box" id="sidebar-active-model">
+        <div class="loading-row">Loading…</div>
+      </div>
+
+      <hr>
+      <h3>Legend</h3>
+      <div id="sidebar-legend"></div>
+    </aside>
+
+    <!-- ════════════════════════════ MAIN ════════════════════════════ -->
+    <main class="main">
+
+      <div class="topbar">
+        <div class="topbar-brand">
+          <div class="topbar-dot"></div>
+          AI Road Safety Platform
+        </div>
+        <div class="topbar-tag">Safe Speed Assessment</div>
+        <div class="topbar-city">Bangalore, Karnataka, India</div>
+        <div class="topbar-right">
+          <span class="topbar-time" id="topbar-clock"></span>
+          <span class="live-badge">● LIVE</span>
+        </div>
+      </div>
+
+      <div class="kpi-row" id="kpi-row">
+        <div class="loading-row">Loading KPIs…</div>
+      </div>
+
+      <nav class="tab-nav" id="tab-nav">
+        <button class="tab-btn active" data-tab="map">Interactive Map</button>
+        <button class="tab-btn" data-tab="hotspot">Hotspot Analysis</button>
+        <button class="tab-btn" data-tab="model">ML Model Evaluation</button>
+        <button class="tab-btn" data-tab="xai">Explainable AI</button>
+        <button class="tab-btn" data-tab="crash">Crash Management</button>
+        <button class="tab-btn" data-tab="hazard">Hazard Management</button>
+        <button class="tab-btn" data-tab="analytics">Advanced Analytics</button>
+        <button class="tab-btn" data-tab="weather">Weather Intelligence</button>
+        <button class="tab-btn" data-tab="data">Data Table</button>
+        <button class="tab-btn" data-tab="roadnet">Road Network</button>
+      </nav>
+
+      <!-- ── TAB 1 — Interactive Map ──────────────────────────────────── -->
+      <section class="tab-panel active" id="panel-map">
+        <div class="map-layout">
+          <div class="map-col">
+            <div id="map-cap-warning"></div>
+            <div id="leaflet-map"
+              style="height:560px;border-radius:12px;border:1px solid var(--border);position:relative;"></div>
+            <div class="four-col" style="margin-top:14px;" id="map-quick-charts">
+              <div class="chart-card">
+                <div class="chart-title">Risk Distribution</div>
+                <div id="chart-risk-dist" style="height:220px;"></div>
+              </div>
+              <div class="chart-card">
+                <div class="chart-title">Hotspot Distribution</div>
+                <div id="chart-hotspot-dist" style="height:220px;"></div>
+              </div>
+              <div class="chart-card">
+                <div class="chart-title">Safe Speed Distribution</div>
+                <div id="chart-speed-dist" style="height:220px;"></div>
+              </div>
+              <div class="chart-card">
+                <div class="chart-title">Top 10 Risk Segments</div>
+                <div id="chart-top10-risk" style="height:220px;"></div>
+                <div id="chart-top10-risk-legend"></div>
+              </div>
+            </div>
+          </div>
+          <div class="detail-col">
+            <div class="field">
+              <label for="segment-select">Segment</label>
+              <select id="segment-select"></select>
+            </div>
+            <div id="segment-detail-panel">
+              <div class="loading-row">Select a segment…</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── TAB 2 — Hotspot Analysis ─────────────────────────────────── -->
+      <section class="tab-panel" id="panel-hotspot">
+        <div class="section-title">Hotspot Detection &amp; Analysis</div>
+        <div class="section-sub">Hotspot Score = 40% Misalignment + 25% Exposure + 25% Crash Risk (validation) + 10%
+          Infrastructure Deficit</div>
+        <div class="four-col" id="hotspot-cards"></div>
+        <div class="two-col">
+          <div class="chart-card">
+            <div class="chart-title">Top 20 Hotspot Segments</div>
+            <div id="chart-hotspot-top20" style="height:480px;"></div>
+            <div id="chart-hotspot-top20-legend"></div>
+          </div>
+          <div class="chart-card">
+            <div class="chart-title">Crash Risk vs Hotspot Score</div>
+            <div id="chart-hotspot-scatter" style="height:480px;"></div>
+          </div>
+        </div>
+        <div class="section-title" style="font-size:1.05rem;">Severe Hotspot Registry</div>
+        <div id="hotspot-severe-table"></div>
+      </section>
+
+      <!-- ── TAB 3 — ML Model Evaluation ──────────────────────────────── -->
+      <section class="tab-panel" id="panel-model">
+        <div class="section-title">ML Model Evaluation</div>
+        <div class="two-col" id="model-cards"></div>
+        <div class="chart-card" style="margin-bottom:14px;">
+          <div id="chart-model-radar" style="height:380px;"></div>
+        </div>
+        <div class="two-col">
+          <div>
+            <div class="section-title" style="font-size:1rem;">Feature Importance</div>
+            <img id="img-feature-importance" style="width:100%;border-radius:10px;border:1px solid var(--border);">
+          </div>
+          <div>
+            <div class="section-title" style="font-size:1rem;">Model Evaluation</div>
+            <img id="img-model-evaluation" style="width:100%;border-radius:10px;border:1px solid var(--border);">
+          </div>
+        </div>
+      </section>
+
+      <!-- ── TAB 4 — Explainable AI ───────────────────────────────────── -->
+      <section class="tab-panel" id="panel-xai">
+        <div class="section-title">Explainable AI — Feature Importance Analysis</div>
+        <div class="section-sub">Gini/impurity-based feature importance from the trained Random Forest &amp; Gradient
+          Boosting models (not SHAP — permutation importance is used instead).</div>
+        <img id="img-shap-summary"
+          style="width:100%;border-radius:10px;border:1px solid var(--border);margin-bottom:16px;">
+        <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;">
+        <div class="section-title" style="font-size:1.05rem;">Per-Segment Explanation Explorer</div>
+        <div class="field" style="max-width:420px;">
+          <label for="xai-segment-select">Select Road Segment</label>
+          <select id="xai-segment-select"></select>
+        </div>
+        <div class="two-col">
+          <div class="chart-card">
+            <div id="chart-xai-prob" style="height:260px;"></div>
+          </div>
+          <div class="chart-card">
+            <div id="chart-xai-radar" style="height:260px;"></div>
+          </div>
+        </div>
+        <div id="xai-explanation-box"></div>
+      </section>
+
+      <!-- ── TAB 5 — Crash Management ─────────────────────────────────── -->
+      <section class="tab-panel" id="panel-crash">
+        <div class="section-title">Crash Management System</div>
+        <div class="four-col" id="crash-kpis"></div>
+        <div class="crash-layout">
+          <div>
+            <div class="form-card">
+              <div class="section-title" style="font-size:1rem;">➕ Log New Crash</div>
+              <form id="crash-form">
+                <div class="field">
+                  <label for="crash-segment">Segment</label>
+                  <select id="crash-segment" required></select>
+                </div>
+                <div class="field">
+                  <label for="crash-severity">Severity</label>
+                  <select id="crash-severity">
+                    <option>Minor</option>
+                    <option>Major</option>
+                    <option>Fatal</option>
+                  </select>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="crash-date">Date</label>
+                    <input type="date" id="crash-date" required>
+                  </div>
+                  <div class="field">
+                    <label for="crash-time">Time</label>
+                    <select id="crash-time"></select>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="crash-desc">Description</label>
+                  <textarea id="crash-desc" rows="2" placeholder="Brief crash description…"></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary btn-block">🚨Log Crash</button>
+              </form>
+            </div>
+            <div class="section-title" style="font-size:1rem;margin-top:16px;">Crash Analytics</div>
+            <div class="two-col">
+              <div class="chart-card">
+                <div id="chart-crash-pie" style="height:220px;"></div>
+              </div>
+              <div class="chart-card">
+                <div id="chart-crash-monthly" style="height:220px;"></div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="section-title" style="font-size:1rem;">Recent Crash Log</div>
+            <div id="crash-log-table"></div>
+            <button class="btn" style="margin-top:10px;" id="crash-export-btn">⬇️ Export Crash Log</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── TAB 6 — Hazard Management ────────────────────────────────── -->
+      <section class="tab-panel" id="panel-hazard">
+        <div class="section-title">Authority Hazard Management System</div>
+        <div class="hazard-layout">
+          <div>
+            <div class="form-card">
+              <div class="section-title" style="font-size:1rem;">➕ Add Temporary Hazard</div>
+              <form id="hazard-form">
+                <div class="field">
+                  <label for="hazard-type">Hazard Type</label>
+                  <select id="hazard-type"></select>
+                </div>
+                <div class="field">
+                  <label for="hazard-segment">Affected Segment</label>
+                  <select id="hazard-segment" required></select>
+                </div>
+                <div class="field">
+                  <label for="hazard-date">Date</label>
+                  <input type="date" id="hazard-date" required>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="hazard-start">Start Time</label>
+                    <select id="hazard-start"></select>
+                  </div>
+                  <div class="field">
+                    <label for="hazard-end">End Time</label>
+                    <select id="hazard-end"></select>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="hazard-speed" id="hazard-speed-label">Temporary Speed Limit (km/h)</label>
+                  <input type="number" id="hazard-speed" min="5" max="100" step="5">
+                </div>
+                <div class="field">
+                  <label for="hazard-desc">Description</label>
+                  <textarea id="hazard-desc" rows="2"></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary btn-block">Add Hazard</button>
+              </form>
+            </div>
+          </div>
+          <div>
+            <div class="section-title" style="font-size:1rem;" id="hazard-active-title">Active Hazards</div>
+            <div id="hazard-active-list"></div>
+            <details id="hazard-inactive-details" style="margin-top:12px;">
+              <summary style="color:var(--text-dim);font-size:.82rem;cursor:pointer;" id="hazard-inactive-summary">📁
+                All Scheduled / Past Hazards</summary>
+              <div id="hazard-inactive-list" style="margin-top:8px;"></div>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── TAB 7 — Advanced Analytics ───────────────────────────────── -->
+      <section class="tab-panel" id="panel-analytics">
+        <div class="section-title">Advanced Analytics Dashboard</div>
+        <div class="three-col">
+          <div class="chart-card">
+            <div id="chart-adv-box" style="height:300px;"></div>
+          </div>
+          <div class="chart-card">
+            <div id="chart-adv-scatter1" style="height:300px;"></div>
+          </div>
+          <div class="chart-card">
+            <div id="chart-adv-scatter2" style="height:300px;"></div>
+          </div>
+        </div>
+        <div class="chart-card" style="margin-bottom: 14px;">
+          <div id="chart-adv-topsafe" style="height:300px;"></div>
+        </div>
+        <div class="section-title" style="font-size:1.05rem;">Road Type Summary Statistics</div>
+        <div id="adv-summary-table"></div>
+      </section>
+
+      <!-- ── TAB 10 — Weather Intelligence ───────────────────────────── -->
+      <section class="tab-panel" id="panel-weather">
+        <div class="section-title">Weather Intelligence &amp; Fused Analytics</div>
+        <div class="section-sub">Fuses live API weather data with real-world traffic speed depression and variance signals to calculate dynamic risk adjustments.</div>
+        <div class="two-col" style="margin-bottom: 16px;">
+          <div class="chart-card">
+            <div class="chart-title">Fused Segment Condition Distribution</div>
+            <div id="chart-weather-dist" style="height:360px;"></div>
+          </div>
+          <div class="chart-card">
+            <div class="chart-title">Avg Safe Speed: Before vs After Weather Adjustment</div>
+            <div id="chart-weather-speed-comp" style="height:360px;"></div>
+          </div>
+        </div>
+        <div class="section-title" style="font-size:1.05rem;">Weather Adjusted Risk Registry (Top 25 Segments)</div>
+        <div id="weather-risk-table"></div>
+      </section>
+
+      <!-- ── TAB 8 — Data Table ───────────────────────────────────────── -->
+      <section class="tab-panel" id="panel-data">
+        <div class="section-title">Unified Predictions Dataset</div>
+        <div id="data-table-wrap"></div>
+        <div class="btn-row">
+          <button class="btn" id="export-filtered-btn">⬇️ Download Filtered Data</button>
+          <button class="btn" id="export-full-btn">⬇️ Download Full Dataset</button>
+        </div>
+      </section>
+
+      <!-- ── TAB 9 — Road Network Visualization ─────────────────────── -->\
+      <section class="tab-panel" id="panel-roadnet">
+        <div class="section-title">Bengaluru Road Network — Detection 9 Layer</div>
+        <div style="margin-bottom:12px;color:var(--text-muted);font-size:.85rem;">
+          Real OSM-derived road network: <strong>5,498 road edges</strong> (286 National Highway · 380 State Highway ·
+          4,832 Urban Road) ·
+          <span style="color:#ef4444">National Highways</span> ·
+          <span style="color:#f97316">State Highways</span> ·
+          <span style="color:#3b82f6">Urban Roads</span> ·
+          Click any road segment to inspect its classification, connectivity, and metadata.
+        </div>
+        <div id="roadnet-stats" style="display:flex;gap:16px;margin-bottom:14px;flex-wrap:wrap;"></div>
+        <iframe id="roadnet-frame" src="/static/road_network_visualization.html"
+          style="width:100%;height:620px;border:1px solid var(--border);border-radius:12px;background:#0d1b2e;"
+          title="Bengaluru Road Network — Detection 9"></iframe>
+        <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;">
+          <a href="/road_network/bengaluru_road_segments.geojson" download class="btn">⬇️ Segments GeoJSON</a>
+          <a href="/road_network/bengaluru_roads_classified.geojson" download class="btn">⬇️ Classified Roads
+            GeoJSON</a>
+          <a href="/road_network/bengaluru_road_segments.csv" download class="btn">⬇️ Segments CSV</a>
+        </div>
+      </section>
+
+      <div class="footer">
+        AI for Safer Roads · Speed Limit Misalignment Platform ·
+        Bengaluru Road Network (5,498 OSM edges · Detection 9 · NH / SH / Urban Road) ·
+        Random Forest + Gradient Boosting · Safe System / Vision Zero Constraints
+      </div>
+
+    </main>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.32.0/plotly.min.js"></script>
+
+  <script src="{{ url_for('static', filename='js/searchableSelect.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/api.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/state.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/sidebar.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/kpis.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/map.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/tabs/hotspotTab.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/tabs/modelTab.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/tabs/xaiTab.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/tabs/crashTab.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/tabs/hazardTab.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/tabs/analyticsTab.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/tabs/weatherTab.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/tabs/dataTab.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/tabs/roadnetTab.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/tabs.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+
+</body>
+
+</html>
